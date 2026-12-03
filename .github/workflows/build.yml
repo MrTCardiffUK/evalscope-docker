@@ -1,0 +1,105 @@
+name: Build, test and publish
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1-6'
+    - cron: '17 4 * * 0'
+permissions:
+  contents: read
+concurrency:
+  group: container-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Resolve upstream revision
+        id: upstream
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, re, subprocess
+          lock = json.load(open('upstream.json'))
+          repo = lock['repository']
+          assert re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo)
+          sha = lock['revision']
+          if os.environ['EVENT'] in ('schedule', 'workflow_dispatch'):
+              sha = subprocess.check_output(['git', 'ls-remote', 'https://github.com/' + repo + '.git', 'HEAD'], text=True).split()[0]
+          assert re.fullmatch(r'[0-9a-f]{40}', sha)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('revision=' + sha + '\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('Upstream: https://github.com/' + repo + '/commit/' + sha + '\n')
+          PYTHON
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build AMD64 image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          tags: packaging-test:local
+          build-args: |
+            UPSTREAM_REF=${{ steps.upstream.outputs.revision }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Validate Portainer compose
+        env:
+          OMLX_BASE_URL: http://inference-host.example:8000/v1
+          OMLX_API_KEY: test-only-not-a-secret
+          OMLX_MODEL: test-model
+        run: docker compose config --quiet
+      - name: Offline startup, CPU and persistence tests
+        run: bash tests/smoke.sh packaging-test:local
+      - name: Export dependency inventory
+        run: docker run --rm --entrypoint cat packaging-test:local /opt/dependencies.txt > dependencies.txt
+      - name: Vulnerability report
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: packaging-test:local
+          format: json
+          output: vulnerabilities.json
+          exit-code: '0'
+      - name: Retain security and dependency reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-reports
+          path: |
+            dependencies.txt
+            vulnerabilities.json
+          retention-days: 30
+      - name: Authenticate GHCR
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          REPOSITORY: ${{ github.repository }}
+          UPSTREAM: ${{ steps.upstream.outputs.revision }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}"
+          version="upstream-${UPSTREAM:0:12}-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker tag packaging-test:local "$image:$version"
+          docker push "$image:$version"
+          docker tag packaging-test:local "$image:latest"
+          docker push "$image:latest"
+          echo "Published $image:$version and $image:latest" >> "$GITHUB_STEP_SUMMARY"
