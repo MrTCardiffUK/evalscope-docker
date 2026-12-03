@@ -56,8 +56,6 @@ jobs:
             UPSTREAM_REF=${{ steps.upstream.outputs.revision }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
       - name: Validate Portainer compose
         env:
           OMLX_BASE_URL: http://inference-host.example:8000/v1
