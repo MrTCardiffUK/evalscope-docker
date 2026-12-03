@@ -11,7 +11,7 @@ RUN echo "$UPSTREAM_REF" | grep -Eq '^[0-9a-f]{40}$' \
  && test "$(git rev-parse HEAD)" = "$UPSTREAM_REF" && rm -rf .git
 WORKDIR /src/evalscope/web
 ENV PUPPETEER_SKIP_DOWNLOAD=true
-RUN npm ci --no-audit --no-fund && npm run build
+RUN npm ci --no-audit --no-fund && npm run build && rm -rf node_modules
 
 FROM ${PYTHON_IMAGE} AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential git && rm -rf /var/lib/apt/lists/*
@@ -38,6 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && mkdir -p /data && chown app:app /data
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=builder /opt/dependencies.txt /opt/dependencies.txt
+ENV EVALSCOPE_OUTPUT_DIR=/data/outputs
 ENV PATH="/opt/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     HOME=/data XDG_CACHE_HOME=/data/cache HF_HOME=/data/cache/huggingface \
     MODELSCOPE_CACHE=/data/cache/modelscope CUDA_VISIBLE_DEVICES=""

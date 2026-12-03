@@ -15,6 +15,7 @@ for attempt in $(seq 1 90); do
   sleep 2
 done
 [ "$ready" = true ]
+docker exec -i "$name" python < tests/image_checks.py
 docker exec "$name" python -c 'import os, torch; assert os.getuid() == 10001; assert torch.version.cuda is None'
 docker exec "$name" python -c 'import importlib.metadata as m; assert not any(d.metadata["Name"].lower().startswith("nvidia-") for d in m.distributions())'
 docker exec "$name" python -c 'from pathlib import Path; Path("/data/persistence-test").write_text("ok")'
