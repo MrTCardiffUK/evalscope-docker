@@ -1,0 +1,29 @@
+services:
+  evalscope:
+    image: ghcr.io/mrtcardiffuk/evalscope-docker:${IMAGE_TAG:-latest}
+    platform: linux/amd64
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:9005:9005"
+    environment:
+      OPENAI_API_BASE_URL: ${OMLX_BASE_URL:?Set OMLX_BASE_URL in Portainer}
+      OPENAI_API_KEY: ${OMLX_API_KEY:?Set OMLX_API_KEY in Portainer}
+      OMLX_MODEL: ${OMLX_MODEL:?Set OMLX_MODEL in Portainer}
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  data:
