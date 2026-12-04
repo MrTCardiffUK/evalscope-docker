@@ -56,11 +56,7 @@ jobs:
             UPSTREAM_REF=${{ steps.upstream.outputs.revision }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
-      - name: Validate Portainer compose
-        env:
-          OMLX_BASE_URL: http://inference-host.example:8000/v1
-          OMLX_API_KEY: test-only-not-a-secret
-          OMLX_MODEL: test-model
+      - name: Validate Portainer compose without inference settings
         run: docker compose config --quiet
       - name: Offline startup, CPU and persistence tests
         run: bash tests/smoke.sh packaging-test:local

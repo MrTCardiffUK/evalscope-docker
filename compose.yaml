@@ -4,10 +4,11 @@ services:
     platform: linux/amd64
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:9005:9005"
+    # Optional CLI defaults only; dashboard connections are selected per run.
     environment:
-      OPENAI_API_BASE_URL: ${OMLX_BASE_URL:?Set OMLX_BASE_URL in Portainer}
-      OPENAI_API_KEY: ${OMLX_API_KEY:?Set OMLX_API_KEY in Portainer}
-      OMLX_MODEL: ${OMLX_MODEL:?Set OMLX_MODEL in Portainer}
+      OPENAI_API_BASE_URL: ${OMLX_BASE_URL:-}
+      OPENAI_API_KEY: ${OMLX_API_KEY:-}
+      OMLX_MODEL: ${OMLX_MODEL:-}
     volumes:
       - data:/data
     restart: unless-stopped
